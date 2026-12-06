@@ -1,63 +1,72 @@
 # Farmacias Automotriz OB
 
-Farmacias Automotriz OB es un proyecto de gestión para una tienda de repuestos e insumos de autos y motos en Quito. Busca que el administrador pueda consultar en un solo lugar el catálogo, las existencias y los pedidos que hoy se apuntarían en cuadernos o en WhatsApp. La tienda es una propuesta de negocio. La instalación de repuestos se plantea como servicio futuro del taller.
+Sistema local de consola en Go para gestionar repuestos de autos y motos en una tienda de Quito. El administrador consulta existencias, registra compradores y reserva unidades cuando crea un pedido. Este proyecto continúa el módulo y el menú del Aprendizaje Autónomo 1.
 
-## Aprendizaje Autónomo 1
+## Ejecución en VS Code
 
-El proyecto organiza diez funciones de negocio en cuatro paquetes. El menú de consola ejecuta tres operaciones con datos de prueba. Los otros siete casos aparecen como previstos en el menú y tienen sus firmas en el código.
-
-| Paquete | Operaciones de demostración | Funciones declaradas para después |
-|---|---|---|
-| `productos` | Consultar producto con su precio y existencias | Registrar y modificar producto |
-| `inventario` | Consultar y ajustar existencias con guardado automático | |
-| `clientes` | | Registrar y consultar cliente |
-| `pedidos` | | Crear, consultar y cancelar pedido |
-
-La demostración empieza con ocho bujías para carro a USD 6.50 y cinco para moto a USD 4.50. Escribe `bujía carro` o `bujía moto` para elegir el producto. Se aceptan también sin tilde y en mayúsculas. Los ajustes se guardan automáticamente en `existencias.json`. Al iniciar desde la misma carpeta se recuperan las últimas cantidades guardadas. La etapa usa funciones y tipos básicos de Go, sin estructuras propias ni paquetes de terceros. El diseño contempla un administrador. Los pagos, la facturación, el envío, la base de datos y la atención del taller quedan fuera de esta etapa.
-
-## Cómo ejecutar
-
-Abre una terminal en la carpeta que contiene `go.mod`. Usa Go 1.22 o posterior.
+Abre la carpeta que contiene `go.mod` y selecciona **Terminal → Nueva terminal**. Usa Go 1.22 o posterior.
 
 ```sh
 go build ./...
+go test ./...
 go run .
 ```
 
-1. Elige `2` y escribe `bujía carro`. Verás el nombre, el precio unitario y las unidades disponibles. En una copia nueva empieza con ocho.
-2. Elige `2` con `bujía moto` para ver su precio y su saldo. Al inicio son cinco unidades.
-3. Elige `5`, escribe `bujía carro` e ingresa `-2`. Si partiste de ocho, quedarán seis unidades. Sal con `0`, ejecuta otra vez `go run .` desde la misma carpeta y consulta con la opción `2` o `4`. Seguirán siendo seis.
-4. Elige `8` para ver cómo se anuncia una operación prevista. Elige `0` para salir.
+Por defecto, el programa guarda el estado en `sistema.json` en la carpeta de ejecución. Si solo existe `existencias.json` de la entrega anterior, recupera sus saldos y escribe el estado nuevo al guardar la primera operación. El archivo anterior se conserva. Usa una instancia por carpeta de datos.
 
-## Organización
+Para probar sin escribir archivos, ejecuta `go run . -memoria`. Los cambios se pierden al salir. Para demostrar persistencia en un directorio de prueba existente, ejecuta `go run . -datos ruta-del-directorio`. Ambas modalidades usan los mismos casos de negocio.
 
-```text
-farmacias-automotriz-ob/
-├── go.mod
-├── README.md
-├── .gitignore
-├── main.go
-├── consola.go
-├── productos/productos.go
-├── inventario/
-│   ├── inventario.go
-│   └── archivo.go
-├── clientes/clientes.go
-└── pedidos/pedidos.go
+## Operaciones
+
+| Opción | Operación | Entrada |
+|---:|---|---|
+| 1 | Registrar producto | Código, nombre, categoría y precio en centavos |
+| 2 | Consultar producto | Código o alias de una bujía inicial |
+| 3 | Modificar producto | Código, nombre, categoría y nuevo precio en centavos |
+| 4 | Consultar existencias | Código o alias de una bujía inicial |
+| 5 | Ajustar existencias | Código y variación entera, por ejemplo `+3` o `-2` |
+| 6 | Registrar cliente | Identificador y nombre |
+| 7 | Consultar cliente | Identificador |
+| 8 | Crear pedido | Identificador del pedido, identificador del cliente, código o alias y cantidad |
+| 9 | Consultar pedido | Identificador del pedido |
+| 10 | Cancelar pedido | Identificador del pedido |
+| 0 | Salir | |
+
+En una carpeta nueva, consulta `bujía carro` y `bujía moto`. La primera cuesta USD 6.50 y empieza con ocho unidades. La segunda cuesta USD 4.50 y empieza con cinco.
+
+1. Registra el cliente `C-001` con nombre `Ana Torres`.
+2. Crea `P-001` para `C-001` con dos unidades de `bujía carro`. El pedido queda pendiente por USD 13.00 y el saldo disponible baja a seis.
+3. Consulta `P-001` y cancélalo. El saldo regresa a ocho. Una segunda cancelación devuelve un error y conserva ocho.
+4. Intenta pedir 99 unidades. El programa informa existencias insuficientes y conserva el saldo.
+5. Cierra el programa con `0` y vuelve a iniciarlo en la misma carpeta de datos. En modo JSON, el pedido continúa cancelado.
+
+## Diseño y tipos
+
+| Paquete | Tipos y responsabilidad |
+|---|---|
+| `productos` | `Producto` encapsula código y datos comerciales. `NewProducto` y `SetDatos` comprueban que el nombre y la categoría estén presentes y que el precio sea positivo. |
+| `inventario` | `Existencias` encapsula las unidades disponibles. `NewExistencias` comprueba el saldo inicial y `Ajustar` rechaza valores que harían negativo o desbordarían el saldo. |
+| `clientes` | `Cliente` identifica a un comprador. `NewCliente` valida identificador y nombre. |
+| `pedidos` | `Pedido` registra cliente, producto, cantidad y precio unitario histórico. `NewPedido` revisa los datos iniciales y el rango del total. `EstadoPedido` distingue el estado pendiente del cancelado. |
+| `sistema` | `Sistema` coordina las diez operaciones. La interfaz `Almacen` permite elegir entre `AlmacenJSON` y `AlmacenMemoria` al iniciar. |
+
+Los getters usan receptores por valor para consultar datos. Los métodos `SetDatos`, `Ajustar` y `Cancelar` usan receptores por puntero porque modifican su entidad después de validar. El precio se almacena en centavos enteros para calcular importes sin redondeo decimal. Los mapas indexados por código o identificador permiten consultas directas y permiten comprobar duplicados al registrar. Una búsqueda en un slice requeriría recorrer los elementos hasta encontrar el identificador.
+
+Para guardar cambios, el servicio prepara una copia del estado y la publica después de guardarla. Al crear un pedido, quedan guardados juntos el registro del pedido y el descuento de sus unidades. Al cancelarlo, quedan guardados el nuevo estado y las unidades devueltas. El almacén JSON escribe en un temporal antes de reemplazar el archivo, para que un fallo previo al reemplazo conserve la última instantánea. Los errores se devuelven a la consola, que explica qué falló.
+
+## Verificación
+
+```sh
+go test -v ./...
+go test ./sistema -run TestContratoAlmacen -v
+go vet ./...
 ```
 
-`go.mod` identifica el módulo de Go `farmacias-automotriz-ob`. `main.go` inicia el programa y `consola.go` gestiona el menú, la entrada y los mensajes. Ambos archivos pertenecen a `package main`. La consola pide el nombre, `productos` lo traduce a un código interno e `inventario` usa ese código para consultar o ajustar el saldo del repuesto correcto. `inventario/archivo.go` lee los saldos al iniciar y los guarda al aceptar un ajuste. El archivo de datos se crea en la carpeta desde la que ejecutas el programa. `.gitignore` evita que Git incluya ese archivo local y los temporales de guardado.
+La prueba de contrato ejecuta el mismo recorrido en los almacenes JSON y memoria. También se verifican duplicados, inventario insuficiente, cancelación repetida, precio histórico, recuperación de saldos de AA1 y consistencia ante fallos de guardado.
 
-## Datos guardados
+El proyecto cubre un administrador y pedidos de un repuesto por registro. El taller, la facturación y los pagos quedan para otras etapas.
 
-El archivo guarda las cantidades de los dos repuestos. Para respaldarlas, copia `existencias.json` con el programa cerrado. Para recuperarlas en otra copia, coloca ese archivo junto a `go.mod` antes de ejecutar `go run .`. Usa una sesión del programa a la vez para trabajar con ese inventario.
+## Referencias del curso
 
-## Evolución prevista
-
-Una versión posterior podrá listar varias marcas por tipo de repuesto y registrar clientes y pedidos. Cada pedido tendrá un código de cliente y una referencia al repuesto. El diseño prevé reservar existencias al registrar el pedido y devolverlas una sola vez si se cancela antes de entregar el producto. Para una futura instalación, una orden de trabajo vincularía pedido, vehículo y mano de obra. El repuesto reservado se entregaría al taller sin volver a descontar las mismas unidades.
-
-## Material del curso
-
-- [Guía del Aprendizaje Autónomo 1](https://github.com/carlosandresat/uide-poo-go-online/blob/main/entregas/aa1.md).
-- [Semana 1 · Menú con `for` y `switch`](https://github.com/carlosandresat/uide-poo-go-online/blob/main/semana-01/ejemplos/menu/main.go).
-- [Semana 2 · Ejercicio de funciones y paquetes](https://github.com/carlosandresat/uide-poo-go-online/tree/main/semana-02/ejemplos/ejercicio-paquetes).
+- [Guía de la primera entrega](https://github.com/carlosandresat/uide-poo-go-online/blob/main/entregas/aa1.md)
+- [Guía de la segunda entrega](https://github.com/carlosandresat/uide-poo-go-online/blob/main/entregas/aa2.md)

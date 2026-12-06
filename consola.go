@@ -7,128 +7,217 @@ import (
 	"strconv"
 	"strings"
 
-	"farmacias-automotriz-ob/inventario"
-	"farmacias-automotriz-ob/productos"
+	"farmacias-automotriz-ob/pedidos"
+	"farmacias-automotriz-ob/sistema"
 )
 
-func iniciarConsola() {
-	entrada := bufio.NewScanner(os.Stdin)
-	ejecutarMenu(entrada)
+type consola struct {
+	entrada *bufio.Scanner
+	app     *sistema.Sistema
+}
 
-	if err := entrada.Err(); err != nil {
+func iniciarConsola(app *sistema.Sistema) {
+	c := consola{entrada: bufio.NewScanner(os.Stdin), app: app}
+	c.ejecutarMenu()
+
+	if err := c.entrada.Err(); err != nil {
 		fmt.Fprintln(os.Stderr, "No se pudo leer la entrada:", err)
 	}
 }
 
-func ejecutarMenu(entrada *bufio.Scanner) {
+func (c consola) ejecutarMenu() {
 	fmt.Println("Farmacias Automotriz OB | Repuestos para autos y motos")
 	fmt.Println("Productos de prueba: bujía carro y bujía moto.")
-
 	for {
 		mostrarMenu()
-		opcion, leido := leerLinea(entrada, "Opción: ")
+		opcion, leido := c.leerCampos("Opción: ")
 		if !leido {
 			return
 		}
-
-		switch opcion {
-		case "0":
+		if opcion[0] == "0" {
 			fmt.Println("Hasta luego.")
 			return
-		case "2", "4", "5":
-			consulta, leido := leerLinea(entrada, "Producto: ")
-			if !leido {
-				return
-			}
-			codigo := productos.ResolverCodigo(consulta)
-			if codigo == "" {
-				fmt.Println("Producto no encontrado. Prueba con bujía carro o bujía moto.")
-				continue
-			}
-			switch opcion {
-			case "2":
-				mostrarProducto(codigo)
-			case "4":
-				mostrarExistencias(codigo)
-			case "5":
-				if !ajustarInventario(entrada, codigo) {
-					return
-				}
-			}
-		case "1", "3", "6", "7", "8", "9", "10":
-			fmt.Println("Función declarada. Su implementación corresponde a una etapa posterior.")
-		default:
-			fmt.Println("Opción no válida. Elige un número del 0 al 10.")
 		}
+		if !c.ejecutarOpcion(opcion[0]) {
+			return
+		}
+	}
+}
+
+func (c consola) ejecutarOpcion(opcion string) bool {
+	switch opcion {
+	case "1", "3":
+		return c.guardarProducto(opcion)
+	case "2", "4", "5":
+		return c.operarInventario(opcion)
+	case "6", "7":
+		return c.operarClientes(opcion)
+	case "8", "9", "10":
+		return c.operarPedidos(opcion)
+	default:
+		fmt.Println("Opción no válida. Elige un número del 0 al 10.")
+		return true
 	}
 }
 
 func mostrarMenu() {
 	fmt.Print(`
 PRODUCTOS
- 1. Registrar producto (prevista)
+ 1. Registrar producto
  2. Consultar producto
- 3. Modificar producto (prevista)
+ 3. Modificar producto
 INVENTARIO
  4. Consultar existencias
  5. Ajustar existencias
 CLIENTES
- 6. Registrar cliente (prevista)
- 7. Consultar cliente (prevista)
+ 6. Registrar cliente
+ 7. Consultar cliente
 PEDIDOS
- 8. Crear pedido (prevista)
- 9. Consultar pedido (prevista)
-10. Cancelar pedido (prevista)
+ 8. Crear pedido
+ 9. Consultar pedido
+10. Cancelar pedido
  0. Salir
 `)
 }
 
-func leerLinea(entrada *bufio.Scanner, mensaje string) (string, bool) {
-	fmt.Print(mensaje)
-	if !entrada.Scan() {
-		return "", false
+func (c consola) leerCampos(mensajes ...string) ([]string, bool) {
+	campos := make([]string, len(mensajes))
+	for i, mensaje := range mensajes {
+		fmt.Print(mensaje)
+		if !c.entrada.Scan() {
+			return nil, false
+		}
+		campos[i] = strings.TrimSpace(c.entrada.Text())
 	}
-	return strings.TrimSpace(entrada.Text()), true
+	return campos, true
 }
 
-func mostrarProducto(codigo string) {
-	nombre, _, precioCentavos, encontrado := productos.ConsultarProducto(codigo)
-	if !encontrado {
-		fmt.Println("Producto no encontrado en la demostración.")
-		return
-	}
-
-	fmt.Println("Producto:", nombre)
-	fmt.Printf("Precio unitario: USD %d.%02d\n", precioCentavos/100, precioCentavos%100)
-	mostrarExistencias(codigo)
-}
-
-func mostrarExistencias(codigo string) {
-	unidades, encontrado := inventario.ConsultarExistencias(codigo)
-	if !encontrado {
-		fmt.Println("Existencias no disponibles.")
-		return
-	}
-	fmt.Printf("Existencias: %d unidades\n", unidades)
-}
-
-// ajustarInventario devuelve false cuando se termina la entrada de la consola.
-func ajustarInventario(entrada *bufio.Scanner, codigo string) bool {
-	linea, leido := leerLinea(entrada, "Variación (ej. +3 para entrada o -2 para salida): ")
+func (c consola) guardarProducto(opcion string) bool {
+	valores, leido := c.leerCampos("Código: ", "Nombre: ", "Categoría: ", "Precio en centavos: ")
 	if !leido {
 		return false
 	}
-
-	variacion, err := strconv.Atoi(linea)
+	precio, err := strconv.Atoi(valores[3])
 	if err != nil {
-		fmt.Println("Escribe un número entero para ajustar el inventario.")
+		fmt.Println("Escribe el precio como un entero en centavos.")
+		return true
+	}
+	if opcion == "1" {
+		informar(c.app.RegistrarProducto(valores[0], valores[1], valores[2], precio), "Producto registrado.")
+	} else {
+		informar(c.app.ModificarProducto(valores[0], valores[1], valores[2], precio), "Producto modificado.")
+	}
+	return true
+}
+
+func (c consola) operarInventario(opcion string) bool {
+	campos, leido := c.leerCampos("Producto (código o alias): ")
+	if !leido {
+		return false
+	}
+	codigo := campos[0]
+	switch opcion {
+	case "2":
+		producto, unidades, err := c.app.ConsultarProducto(codigo)
+		if informar(err, "") {
+			fmt.Println("Producto:", producto.Nombre())
+			fmt.Println("Categoría:", producto.Categoria())
+			fmt.Println("Precio unitario:", dinero(producto.PrecioCentavos()))
+			fmt.Printf("Existencias: %d unidades\n", unidades)
+		}
+	case "4":
+		unidades, err := c.app.ConsultarExistencias(codigo)
+		if informar(err, "") {
+			fmt.Printf("Existencias: %d unidades\n", unidades)
+		}
+	case "5":
+		valores, leido := c.leerCampos("Variación (ej. +3 para entrada o -2 para salida): ")
+		if !leido {
+			return false
+		}
+		variacion, err := strconv.Atoi(valores[0])
+		if err != nil {
+			fmt.Println("Escribe un número entero para ajustar el inventario.")
+			return true
+		}
+		unidades, err := c.app.AjustarExistencias(codigo, variacion)
+		if informar(err, "Ajuste aplicado y guardado.") {
+			fmt.Printf("Existencias después del ajuste: %d unidades\n", unidades)
+		}
+	}
+	return true
+}
+
+func (c consola) operarClientes(opcion string) bool {
+	if opcion == "6" {
+		valores, leido := c.leerCampos("ID del cliente: ", "Nombre: ")
+		if !leido {
+			return false
+		}
+		informar(c.app.RegistrarCliente(valores[0], valores[1]), "Cliente registrado.")
 		return true
 	}
 
-	unidades, ajustado, mensaje := inventario.AjustarExistencias(codigo, variacion)
-	fmt.Println(mensaje)
-	if ajustado {
-		fmt.Println("Existencias después del ajuste:", unidades)
+	valores, leido := c.leerCampos("ID del cliente: ")
+	if !leido {
+		return false
+	}
+	cliente, err := c.app.ConsultarCliente(valores[0])
+	if informar(err, "") {
+		fmt.Printf("Cliente %s: %s\n", cliente.ID(), cliente.Nombre())
+	}
+	return true
+}
+
+func (c consola) operarPedidos(opcion string) bool {
+	if opcion == "8" {
+		valores, leido := c.leerCampos("ID del pedido: ", "ID del cliente: ", "Producto (código o alias): ", "Cantidad: ")
+		if !leido {
+			return false
+		}
+		cantidad, err := strconv.Atoi(valores[3])
+		if err != nil {
+			fmt.Println("Escribe la cantidad como un número entero.")
+			return true
+		}
+		pedido, err := c.app.CrearPedido(valores[0], valores[1], valores[2], cantidad)
+		if informar(err, "Pedido creado y unidades reservadas.") {
+			mostrarPedido(pedido)
+		}
+		return true
+	}
+
+	valores, leido := c.leerCampos("ID del pedido: ")
+	if !leido {
+		return false
+	}
+	if opcion == "10" {
+		informar(c.app.CancelarPedido(valores[0]), "Pedido cancelado y unidades devueltas.")
+		return true
+	}
+	pedido, err := c.app.ConsultarPedido(valores[0])
+	if informar(err, "") {
+		mostrarPedido(pedido)
+	}
+	return true
+}
+
+func mostrarPedido(p pedidos.Pedido) {
+	fmt.Printf("Pedido %s | Cliente %s | Producto %s | Cantidad %d | %s | Total: %s\n",
+		p.ID(), p.IDCliente(), p.CodigoProducto(), p.Cantidad(), p.Estado(), dinero(p.TotalCentavos()))
+}
+
+func dinero(centavos int) string {
+	return fmt.Sprintf("USD %d.%02d", centavos/100, centavos%100)
+}
+
+func informar(err error, mensaje string) bool {
+	if err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
+	if mensaje != "" {
+		fmt.Println(mensaje)
 	}
 	return true
 }

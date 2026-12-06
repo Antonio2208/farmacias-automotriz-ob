@@ -3,3 +3,5 @@
 .DS_Store
 /existencias.json
 /.existencias-*.tmp
+/sistema.json
+/.sistema-*.tmp
